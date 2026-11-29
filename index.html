@@ -180,7 +180,7 @@ input,select,textarea{font-size:18px}
 .lg{flex:0 0 26px;margin-right:8px}
 
 .dg{touch-action:none;cursor:grab;color:var(--mute);padding:6px 8px 6px 0;user-select:none;-webkit-user-select:none;font-size:18px;letter-spacing:-2px}
-.board .row,.vboard .row{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.board .row,.vboard .row,.lgw .row,.mx .row{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .drop{outline:2px solid var(--pink);outline-offset:-2px;background:var(--pinkd)}
 .dragging{opacity:.65;outline:1.5px dashed var(--pink);border-radius:10px}
 .tab.dragging{background:var(--pinkd);outline-offset:-2px}
@@ -458,7 +458,7 @@ function sortTasks(a,manual){
 }
 function groupsOf(v,ts){
   const g=v.group;
-  if(g==='none')return [{key:'',label:'',items:sortTasks(ts)}];
+  if(g==='none')return [{key:'',label:'',items:sortTasks(ts,true)}];
   let keys=[];
   const add=(k,l)=>keys.push({key:k,label:l,items:[]});
   if(g==='status'){statOrder().forEach(k=>add(k,STAT[k]))}
@@ -484,8 +484,8 @@ function groupsOf(v,ts){
     else if(g==='day'){const td=todayISO();ks=[eff(t)==='late'?'late':!t.work?'none':t.work.iso>=td?t.work.iso:'late']}
     ks.forEach(k=>{const o=keys.find(x=>x.key===k);if(o)o.items.push(t)});
   });
-  keys.forEach(k=>k.items=sortTasks(k.items,v.mode==='board'));
-  return keys.filter(k=>k.items.length||g==='status'||g==='project'||(g==='moc'&&k.key)||(v.mode==='board'&&g!=='day'&&k.key));
+  keys.forEach(k=>k.items=sortTasks(k.items,true));
+  return keys.filter(k=>k.items.length||g==='status'||g==='project'||(k.key&&k.key!=='late'));
 }
 function setGroupValue(t,g,k){
   if(g==='status'){if(k==='late')return;t.status=k;if(k==='done')markDone(t,true)}
@@ -607,8 +607,7 @@ function ghHtml(g,v,pb,o){
 const NEWROW='<button class="newrow" data-new="1">＋ Mới</button>';
 function listHtml(v,ts){
   if(!ts.length)return '<div class="empty">Chưa có việc nào ở đây</div>'+NEWROW;
-  const dd=v.group!=='none';
-  return '<div class="lgw">'+groupsOf(v,ts).map(g=>(dd?'<div data-gk="'+esc(g.key)+'">':'')+(g.label?ghHtml(g,v):'')+g.items.map(t=>rowHtml(t,{noProj:v.group==='project'})).join('')+(dd?'</div>':'')).join('')+'</div>'+NEWROW;
+  return '<div class="lgw">'+groupsOf(v,ts).map(g=>'<div data-gk="'+esc(g.key)+'">'+(g.label?ghHtml(g,v):'')+g.items.map(t=>rowHtml(t,{noProj:v.group==='project',mv:true})).join('')+'</div>').join('')+'</div>'+NEWROW;
 }
 const DRAGABLE=(g,k)=>g!=='day'&&g!=='none'&&k!==''&&k!=null;
 function boardHtml(v,ts){
@@ -866,19 +865,21 @@ function propSheet(){
   sh={type:'prop'};
   openSheet('<div class="pgtop"><button data-a="close">‹ Huỷ</button><span></span></div><div class="ttlw"><div class="ttl" style="font-size:26px;font-weight:700">Thêm cột</div></div><input type="text" data-i="pname" placeholder="Tên cột (vd: Khách hàng)"><div class="f">Kiểu</div><select data-i="ptype"><option value="text">Chữ</option><option value="number">Số</option><option value="check">Tick</option><option value="select">Chọn 1 trong nhiều</option></select><input type="text" data-i="popts" placeholder="Nếu là Chọn 1: các lựa chọn, cách nhau dấu phẩy" style="margin-top:8px"><div class="ba"><button class="btn" data-a="psave">Thêm cột</button></div>');
 }
-function mvSheet(id){
-  const v=curView(),g=colGroup(v),t=T(id);
+function mvSheet(id,src){
+  const v=curView(),g=colGroup(v),t=T(id),lst=v.mode==='list';
   let ks;
-  if(g==='status')ks=['idea','doing','done'].map(x=>[x,STAT[x]]);
+  if(lst&&v.group==='none')ks=[];
+  else if(g==='status')ks=['idea','doing','done'].map(x=>[x,STAT[x]]);
+  else if(g==='project'&&lst)ks=projOpts();
   else if(g==='project'){const f=pfocus(v);ks=pkids(f).map(p=>[p.id,p.name]);if(f)ks.push([f,'Chưa chia vào dự án nhỏ']);if(!ks.length)ks=projOpts()}
-  else if(g==='tag')ks=S.tags.map(x=>[x,x]);
+  else if(g==='tag')ks=S.tags.map(x=>[x,x]).concat(lst?[['__empty','Chưa gắn tag']]:[]);
   else if(g==='pri')ks=priOrder().map(x=>[x,PRI[x]]);
   else if(g==='mx')ks=MX.slice();
-  else if(g==='moc')ks=S.mocs.map(x=>[x,x]);
-  else if(g.indexOf('cp:')===0){const p=S.props.find(x=>x.id===g.slice(3));ks=p?p.opts.map(o=>[o,o]):[]}
+  else if(g==='moc')ks=S.mocs.map(x=>[x,x]).concat(lst?[['__empty','Chưa chọn mốc']]:[]);
+  else if(g.indexOf('cp:')===0){const p=S.props.find(x=>x.id===g.slice(3));ks=p?p.opts.map(o=>[o,o]).concat(lst?[['__empty','Chưa chọn']]:[]):[]}
   else{ks=[['none','Chưa có ngày']];for(let d=todayISO();d<=endOfWeek(todayISO());d=addDays(d,1))ks.push([d,fmtD(d)])}
-  if(v.mode!=='list')ks=[['__top','⬆ Đưa lên đầu cột'],['__up','↑ Lên 1 bậc'],['__down','↓ Xuống 1 bậc'],['__bot','⬇ Đưa xuống cuối cột']].concat(ks);
-  pickSingle('Di chuyển "'+t.name+'"',ks,'',k=>{if(!k)return;if(k.indexOf('__')===0){setTimeout(()=>moveInCol(id,k.slice(2)),0);return}setGroupValue(t,g,k)},{});
+  ks=[['__top','⬆ Đưa lên đầu cột'],['__up','↑ Lên 1 bậc'],['__down','↓ Xuống 1 bậc'],['__bot','⬇ Đưa xuống cuối cột']].concat(ks);
+  pickSingle('Di chuyển "'+t.name+'"',ks,'',k=>{if(!k)return;if(k==='__empty'){moveToGroup(t,v,g,src,'');return}if(k.indexOf('__')===0){setTimeout(()=>moveInCol(id,k.slice(2),src),0);return}if(k===src)return;moveToGroup(t,v,g,src,k)},{});
 }
 // ----- Nhập nhanh nhiều việc -----
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase();
@@ -1168,7 +1169,7 @@ document.addEventListener('click',e=>{
   const ck=g('[data-ck]');
   if(ck){const t=T(ck.dataset.ck);markDone(t,t.status!=='done');save();return refreshSheet()}
   const mv=g('[data-mv]');
-  if(mv)return mvSheet(mv.dataset.mv);
+  if(mv){const gc=mv.closest('[data-gk]');return mvSheet(mv.dataset.mv,gc?gc.dataset.gk:null)}
   const pk=g('[data-pk]');
   if(pk&&sh&&sh.type==='task')return openPicker(sh.id,pk.dataset.pk);
   const vk=g('[data-vk]');
@@ -1333,8 +1334,9 @@ function ordIds(col,skipId,beforeEl){
 }
 function applyOrd(ids){ids.forEach((i,n)=>{const t=T(i);if(t)t.ord=n})}
 // đổi vị trí 1 việc trong cột đang hiện trên màn hình: up | down | top | bot
-function moveInCol(id,how){
-  const row=document.querySelector('.board .row[data-id="'+id+'"],.vboard .row[data-id="'+id+'"],.mx .row[data-id="'+id+'"]');if(!row)return;
+function moveInCol(id,how,src){
+  const rows=[...document.querySelectorAll('.board .row[data-id="'+id+'"],.vboard .row[data-id="'+id+'"],.mx .row[data-id="'+id+'"],.lgw .row[data-id="'+id+'"]')];
+  const row=(src!=null&&rows.find(r=>r.closest('[data-gk]').dataset.gk===src))||rows[0];if(!row)return;
   const col=row.closest('[data-gk]'),ids=[...col.querySelectorAll('.row[data-id]')].map(r=>r.dataset.id),i=ids.indexOf(id);
   ids.splice(i,1);
   const j=how==='top'?0:how==='bot'?ids.length:how==='up'?Math.max(0,i-1):Math.min(ids.length,i+1);
@@ -1353,23 +1355,8 @@ function cdLoop(){
   if(CD.bd){const br=CD.bd.getBoundingClientRect();if(CD.px<br.left+50)CD.bd.scrollLeft-=14;else if(CD.px>br.right-50)CD.bd.scrollLeft+=14}
   CD.raf=requestAnimationFrame(cdLoop);
 }
-function cdEnd(){
-  if(!CD)return;
-  cancelAnimationFrame(CD.raf);
-  const {gh,row,id,src,hot,before}=CD;
-  cdMark(null);
-  gh.remove();row.classList.remove('dragging');if(hot)hot.classList.remove('drop');
-  CD=null;swallowClick();
-  if(!hot)return;
-  const key=hot.dataset.gk,man=!!hot.closest('.board,.vboard,.mx');
-  if(key===src){
-    if(!man)return;
-    const old=[...hot.querySelectorAll('.row[data-id]')].map(r=>r.dataset.id),ids=ordIds(hot,id,before);
-    if(old.join()!==ids.join()){applyOrd(ids);save();render()}
-    return;
-  }
-  const ids=ordIds(hot,id,before);
-  const v=curView(),g=colGroup(v),t=T(id);if(!t)return;
+// chuyển việc sang nhóm/cột khác (dùng cho kéo thả và nút ⇄); src = nhóm đang đứng
+function moveToGroup(t,v,g,src,key){
   if(g==='project'){
     const pc=pfocus(v),rm=src?descend([src]):new Set(pc?[pc]:[]),nk=key||pc;
     t.projects=t.projects.filter(x=>!rm.has(x));
@@ -1379,7 +1366,25 @@ function cdEnd(){
     t.tags=t.tags.filter(x=>x!==src);
     if(key&&!t.tags.includes(key))t.tags.push(key);
   }else setGroupValue(t,g,key);
-  if(man)applyOrd(ids);
+}
+function cdEnd(){
+  if(!CD)return;
+  cancelAnimationFrame(CD.raf);
+  const {gh,row,id,src,hot,before}=CD;
+  cdMark(null);
+  gh.remove();row.classList.remove('dragging');if(hot)hot.classList.remove('drop');
+  CD=null;swallowClick();
+  if(!hot)return;
+  const key=hot.dataset.gk;
+  if(key===src){
+    const old=[...hot.querySelectorAll('.row[data-id]')].map(r=>r.dataset.id),ids=ordIds(hot,id,before);
+    if(old.join()!==ids.join()){applyOrd(ids);save();render()}
+    return;
+  }
+  const ids=ordIds(hot,id,before);
+  const v=curView(),g=colGroup(v),t=T(id);if(!t)return;
+  moveToGroup(t,v,g,src,key);
+  applyOrd(ids);
   save();render();
 }
 document.addEventListener('pointerdown',e=>{
